@@ -57,7 +57,7 @@ personen:
 schalter:
   - { entity: input_boolean.jarvis_beobachter, name: 👁 JARVIS Beobachter }
 # optional:
-# qualitaet: niedrig      # für schwache Tablets: keine Schatten, keine Raumlichter
+# qualitaet: mittel       # niedrig | mittel | hoch – ohne Angabe: Handy/Tablet = mittel, PC = hoch
 # zigbee_basis: zigbee2mqtt
 # raum: kuche             # nur ein Raum, dreht sich langsam (für Raum-Dashboards)
 ```

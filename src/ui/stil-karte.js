@@ -9,7 +9,7 @@ ha-card { display: block; padding: 0; overflow: hidden; position: relative; user
 .schild { pointer-events: none; font-family: var(--ha-font-family-body, sans-serif); text-align: center; white-space: nowrap; }
 .schild.raum > .inhalt { background: rgba(10,13,20,.62); border: 1px solid rgba(255,255,255,.1); border-radius: 9px; padding: 1px 7px 2px; line-height: 1.25; transition: opacity .2s; }
 .schild.raum > .inhalt:empty { display: none; }
-.schild.verdeckt > .inhalt { opacity: 0; }
+.schild.raum.verdeckt > .inhalt { opacity: 0 !important; }
 .schild.stumm { visibility: hidden; }
 .schild.ort { font: 700 11px var(--ha-font-family-body, sans-serif); letter-spacing: .18em; color: rgba(235,240,250,.75); text-shadow: 0 1px 4px #000; }
 .schild.wasserzaehler { background: rgba(14,40,80,.85); color: #cfe6ff; border: 1px solid #3aa0ff; border-radius: 8px; padding: 2px 8px; font: 600 11px var(--ha-font-family-body, sans-serif); }

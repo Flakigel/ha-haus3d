@@ -7,22 +7,35 @@ import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 export const H = 3.5; // Etagenhöhe in Metern
 
 export class Welt {
-  constructor(container, { niedrig = false } = {}) {
+  /**
+   * stufe: 'hoch' (Desktop), 'mittel' (Handy/Tablet: Kantenglättung, weniger Lampen, Schatten seltener neu)
+   * oder 'niedrig' (schwache Geräte: ohne Schatten und Lampen).
+   */
+  constructor(container, { stufe = 'hoch' } = {}) {
     this.container = container;
-    this.niedrig = niedrig;
+    this.stufe = stufe;
+    const niedrig = this.niedrig = stufe === 'niedrig', mittel = stufe === 'mittel';
+    this._fps = mittel ? 30 : niedrig ? 24 : 60;   // Bildrate für Daueranimationen (Fluss, Rauch), wenn niemand bedient
+    this._interaktivBis = 0; this._letztesBild = 0; this._cssT = 0; this._schattenT = 0;
+    // Auflösung: an die Bildschirmdichte angelehnt, regelt sich nach Bildzeit nach (siehe _aufloesungRegeln)
+    const dpr = window.devicePixelRatio || 1;
+    this.prMax = Math.min(dpr, niedrig ? 1.25 : 2);
+    this.pr = Math.min(this.prMax, mittel ? 1.75 : this.prMax);
+    this._ema = 16; this._prT = 0;
     this.mitte = [0, 0];
     this.spreiz = 1;
     this.tick = new Set();      // Funktionen (dt, jetzt) → true, solange sie weiter animieren wollen
     this.waches = 0;            // bis wann (ms) auf jeden Fall gezeichnet wird
     this.pickbar = [];
 
-    const r = this.renderer = new THREE.WebGLRenderer({ antialias: !niedrig, alpha: false, powerPreference: niedrig ? 'low-power' : 'high-performance' });
-    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, niedrig ? 1 : 2));
+    const r = this.renderer = new THREE.WebGLRenderer({ antialias: !niedrig, alpha: false, powerPreference: 'high-performance' });
+    r.setPixelRatio(this.pr);
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 1.05;
     r.shadowMap.enabled = !niedrig;
-    r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.shadowMap.type = THREE.PCFShadowMap;
+    r.shadowMap.autoUpdate = false;   // Schatten nur neu berechnen, wenn nötig (_loop)
     r.domElement.className = 'gl';
     container.appendChild(r.domElement);
 
@@ -40,21 +53,21 @@ export class Welt {
     c.enableDamping = true; c.dampingFactor = 0.09;
     c.maxPolarAngle = Math.PI * 0.49; c.minDistance = 4; c.maxDistance = 140;
     c.screenSpacePanning = false;
-    c.addEventListener('change', () => this.wecken(400));
-    c.addEventListener('start', () => { this._flug = null; this.bewegt = false; this._startPos = this.kamera.position.clone(); });
-    c.addEventListener('end', () => { if (this._startPos && this._startPos.distanceTo(this.kamera.position) > 0.05) this.bewegt = true; setTimeout(() => { this.bewegt = false; }, 60); });
+    c.addEventListener('change', () => { this._interaktivBis = performance.now() + 400; this.wecken(400); });
+    c.addEventListener('start', () => { this._interaktivBis = performance.now() + 1e9; this._flug = null; this.bewegt = false; this._startPos = this.kamera.position.clone(); });
+    c.addEventListener('end', () => { this._interaktivBis = performance.now() + 400; if (this._startPos && this._startPos.distanceTo(this.kamera.position) > 0.05) this.bewegt = true; setTimeout(() => { this.bewegt = false; }, 60); });
 
     // Licht: Himmel/Boden, Sonne mit Schatten, ein Pool fester Punktlichter für Räume mit Licht an
     this.himmel = new THREE.HemisphereLight(0xcfe3ff, 0x4a4236, 1.1);
     s.add(this.himmel);
     const sonne = this.sonne = new THREE.DirectionalLight(0xfff1dc, 2.2);
     sonne.castShadow = !niedrig;
-    sonne.shadow.mapSize.set(2048, 2048);
+    sonne.shadow.mapSize.set(mittel ? 1024 : 2048, mittel ? 1024 : 2048);
     Object.assign(sonne.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 140 });
     sonne.shadow.bias = -0.0004; sonne.shadow.normalBias = 0.03;
     s.add(sonne, sonne.target);
     this.lampen = [];
-    for (let i = 0; i < (niedrig ? 0 : 10); i++) {
+    for (let i = 0; i < (niedrig ? 0 : mittel ? 4 : 10); i++) {
       const l = new THREE.PointLight(0xffc27a, 0, 9, 1.6); l.visible = true; s.add(l); this.lampen.push(l);
     }
     this.sterne = this._sterne(); s.add(this.sterne);
@@ -96,13 +109,25 @@ export class Welt {
     const tag = THREE.MathUtils.clamp((elevation + 4) / 14, 0, 1);
     const daemmer = THREE.MathUtils.clamp(1 - Math.abs(elevation - 2) / 10, 0, 1);
     this.nacht = tag < 0.15;
-    this.sonne.intensity = 2.4 * tag * (1 - 0.55 * wolkig);
-    this.sonne.color.setHSL(0.09, 0.6 * daemmer + 0.2, 0.92 - 0.12 * daemmer);
-    this.himmel.intensity = 0.75 + 0.45 * tag;                       // nachts Mondlicht, damit das Haus erkennbar bleibt
-    this.himmel.color.setHSL(0.62, 0.35 - 0.1 * tag, 0.42 + 0.38 * tag);
-    const hg = new THREE.Color().setHSL(0.61, 0.45, 0.06 + 0.32 * tag).lerp(new THREE.Color(0xd88a5a), 0.35 * daemmer * tag);
+    const nachtAnteil = 1 - tag;
+    if (tag > 0.25) {
+      this.sonne.intensity = 2.4 * tag * (1 - 0.55 * wolkig);
+      this.sonne.color.setHSL(0.09, 0.6 * daemmer + 0.2, 0.92 - 0.12 * daemmer);
+    } else {
+      // Nachts: dieselbe Lichtquelle als Mond, kühl und von schräg oben, damit Dach und Wände Form behalten
+      const maz = az + Math.PI, mel = THREE.MathUtils.degToRad(40);
+      this.sonne.position.set(Math.sin(maz) * Math.cos(mel), Math.sin(mel), -Math.cos(maz) * Math.cos(mel)).multiplyScalar(80);
+      this.sonne.intensity = 0.9 * (1 - 0.4 * wolkig);
+      this.sonne.color.setHSL(0.6, 0.35, 0.82);
+    }
+    this.himmel.intensity = 1.0 + 0.4 * tag;                           // nachts kräftiges Himmelslicht: Haus bleibt gut lesbar
+    this.himmel.color.setHSL(0.61, 0.4 - 0.1 * tag, 0.55 + 0.25 * tag);
+    this.himmel.groundColor.setHSL(0.08, 0.15, 0.22 + 0.08 * tag);
+    this.renderer.toneMappingExposure = 1.05 + 0.25 * nachtAnteil;      // dynamisch: nachts heller belichten
+    const hg = new THREE.Color().setHSL(0.62, 0.45, 0.09 + 0.31 * tag).lerp(new THREE.Color(0xd88a5a), 0.35 * daemmer * tag);
     this.szene.background.copy(hg); this.szene.fog.color.copy(hg);
     this.sterne.visible = this.nacht;
+    this.schattenNeu();
     this.wecken(300);
   }
 
@@ -133,6 +158,7 @@ export class Welt {
     const richtung = winkel ? new THREE.Vector3().setFromSphericalCoords(1, winkel.polar, winkel.azimut) : k.position.clone().sub(c.target).normalize();
     const nach = { t: ziel.clone(), p: ziel.clone().add(richtung.multiplyScalar(abstand)) };
     this._flug = { von, nach, t0: performance.now(), dauer };
+    this._interaktivBis = performance.now() + dauer + 200;
     this.wecken(dauer + 200);
   }
 
@@ -152,14 +178,23 @@ export class Welt {
     return hits.length ? hits[0].object : null;
   }
 
-  wecken(ms = 300) { this.waches = Math.max(this.waches, performance.now() + ms); if (!this._raf && this.aktiv) this._raf = requestAnimationFrame(this._loop); }
+  /** Schatten beim nächsten Bild neu berechnen (nach Umbau der Szene oder neuem Sonnenstand). */
+  schattenNeu() { this._schattenJetzt = true; }
+
+  wecken(ms = 300) { this._cssBis = Math.max(this._cssBis || 0, performance.now() + ms); this._schattenJetzt = true; this.waches = Math.max(this.waches, performance.now() + ms); if (!this._raf && this.aktiv) this._raf = requestAnimationFrame(this._loop); }
   start() { this.aktiv = true; this.wecken(500); }
   stopp() { this.aktiv = false; if (this._raf) cancelAnimationFrame(this._raf); this._raf = null; }
 
   _loop() {
     this._raf = null;
     if (!this.aktiv) return;
-    const jetzt = performance.now(), dt = Math.min(0.1, (jetzt - this._zuletzt) / 1000); this._zuletzt = jetzt;
+    const jetzt = performance.now();
+    const interaktiv = jetzt < this._interaktivBis || !!this._flug || jetzt < this.waches;
+    // Nur Daueranimation (Wasserfluss, Rauch, Pakete): mit gedrosselter Bildrate zeichnen, das spart Akku und Wärme
+    if (!interaktiv && jetzt - this._letztesBild < 1000 / this._fps - 2) { this._raf = requestAnimationFrame(this._loop); return; }
+    if (interaktiv && this._letztesBild) this._aufloesungRegeln(jetzt - this._letztesBild, jetzt);
+    this._letztesBild = jetzt;
+    const dt = Math.min(0.1, (jetzt - this._zuletzt) / 1000); this._zuletzt = jetzt;
     let weiter = jetzt < this.waches;
     if (this._flug) {
       const f = this._flug, t = Math.min(1, (jetzt - f.t0) / f.dauer), e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
@@ -168,10 +203,27 @@ export class Welt {
     }
     if (this.steuerung.update()) weiter = true;
     for (const fn of this.tick) if (fn(dt, jetzt)) weiter = true;
+    // Schatten: am Desktop bei Bedarf sofort, auf dem Handy höchstens alle 0,5 s
+    if (this.renderer.shadowMap.enabled && this._schattenJetzt && (this.stufe === 'hoch' || jetzt - this._schattenT > 500)) {
+      this.renderer.shadowMap.needsUpdate = true; this._schattenJetzt = false; this._schattenT = jetzt;
+    }
     this.renderer.render(this.szene, this.kamera);
-    this.css.render(this.szene, this.kamera);
-    if (this.nachZeichnen) this.nachZeichnen(jetzt);
+    // Beschriftungen (HTML) sind teuer: nur bei Bewegung jedes Bild, sonst ein paarmal pro Sekunde
+    const cssJetzt = interaktiv || jetzt < (this._cssBis || 0) || jetzt - this._cssT > 250;
+    if (cssJetzt) { this.css.render(this.szene, this.kamera); this._cssT = jetzt; }
+    if (this.nachZeichnen) this.nachZeichnen(jetzt, interaktiv);
     if (weiter || document.hidden === false && jetzt < this.waches) this._raf = requestAnimationFrame(this._loop);
+  }
+
+  /** Auflösung nach Bildzeit nachregeln: ruckelt es, etwas gröber; läuft es locker, wieder schärfer. */
+  _aufloesungRegeln(ms, jetzt) {
+    if (ms > 200) return;                       // Pause/Tabwechsel nicht mitzählen
+    this._ema = this._ema * 0.9 + ms * 0.1;
+    if (jetzt - this._prT < 1500) return;
+    let neu = this.pr;
+    if (this._ema > 24 && this.pr > 1) neu = Math.max(1, this.pr - 0.25);
+    else if (this._ema < 14 && this.pr < this.prMax) neu = Math.min(this.prMax, this.pr + 0.25);
+    if (neu !== this.pr) { this.pr = neu; this._prT = jetzt; this.renderer.setPixelRatio(neu); this.groesse(); }
   }
 
   entsorgen() {

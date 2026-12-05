@@ -187,7 +187,7 @@ export const WASSER = {
   ],
   garten: { pumpe: { raum: 'schuppen', x: 14.5, y: 29.5 }, ziel: { x: 9, y: 6 }, leistung: 'sensor.hauswasserwerk_power', ab: 20 },
   sensoren: {
-    durchfluss: 'sensor.watermeter_rate_per_time_unit', // m³/h
+    durchfluss: 'sensor.watermeter_rate_per_time_unit', // Einheit kommt vom Sensor (bei Rene L/h)
     status: 'sensor.watermeter_status',
     heute: 'sensor.wasser_heute_anzeige',
     zapfen: 'binary_sensor.boiler_tapwateractive',

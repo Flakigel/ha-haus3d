@@ -13,7 +13,7 @@ import { UI_CSS } from './ui/stil-ui.js';
 import { KARTE_CSS } from './ui/stil-karte.js';
 import { ebene } from './lib/wege.js';
 
-const VERSION = '2.0.1';
+const VERSION = '2.1.0';
 const NETZ_TEXT = { aus: 'Netz', wlan: 'WLAN', zigbee: 'Zigbee', alle: 'Netz: alle' };
 const ZB_SPEICHER = 'haus3d_zigbee_karte';
 
@@ -92,9 +92,11 @@ export class Haus3dGlCard extends LcarsBasis {
         <div class="lcars" id="lcars"></div>
       </ha-card>`;
     const B = R.getElementById('buehne');
-    const niedrig = this._c.qualitaet === 'niedrig' || (this._c.qualitaet !== 'hoch' && (navigator.hardwareConcurrency || 8) <= 4);
+    // Qualität: per Konfiguration oder automatisch (Touch-Gerät = mittel, sonst hoch)
+    const touch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    const stufe = ['niedrig', 'mittel', 'hoch'].includes(this._c.qualitaet) ? this._c.qualitaet : touch ? 'mittel' : 'hoch';
     let w;
-    try { w = this._welt = new Welt(B, { niedrig }); } catch (e) {
+    try { w = this._welt = new Welt(B, { stufe }); } catch (e) {
       // Ohne WebGL (z. B. Browser ohne Grafikbeschleunigung) kein 3D: Hinweis statt Fehlerkarte
       this._keinGL = true; this._built = true;
       B.innerHTML = '<div class="keingl"><b>3D-Ansicht nicht möglich</b><br>Dieser Browser stellt kein WebGL bereit. '
@@ -445,14 +447,19 @@ export class Haus3dGlCard extends LcarsBasis {
   }
 
   /** Nach jedem Bild: Kompass drehen, überlappende Schilder ausblenden (das wichtigere bleibt). */
-  _nachZeichnen(jetzt) {
+  _nachZeichnen(jetzt, interaktiv) {
     const nadel = this.shadowRoot.getElementById('nadel');
-    if (nadel) nadel.style.transform = `rotate(${-this._welt.blickrichtung()}deg)`;
-    if (jetzt - (this._entzT || 0) < 160) return;
+    const richtung = Math.round(-this._welt.blickrichtung());
+    if (nadel && richtung !== this._richtung) { this._richtung = richtung; nadel.style.transform = `rotate(${richtung}deg)`; }
+    // Entzerren misst die Schilder (teuer): bei Bewegung alle 160 ms, im Stand nur alle 1,5 s
+    if (jetzt - (this._entzT || 0) < (interaktiv ? 160 : 1500)) return;
     this._entzT = jetzt;
     const schilder = Object.values(this._haus.raum).map((rd) => rd.schild).filter((s) => !s.element.classList.contains('stumm') && s.element.style.display !== 'none');
     const boxen = schilder.map((s) => ({ s, r: s.element.getBoundingClientRect(), prio: s.userData.prio || 0 })).filter((b) => b.r.width > 0).sort((a, b) => b.prio - a.prio);
+    // Feste Schilder (Wasserzähler) haben immer Vorrang
     const frei = [];
+    const zs = this._wasserEb && this._wasserEb.sichtbar && this._wasserEb.zaehlerSchild;
+    if (zs) { const r = zs.element.getBoundingClientRect(); if (r.width > 0) frei.push(r); }
     for (const b of boxen) {
       const ueber = frei.some((f) => !(b.r.right < f.left + 4 || b.r.left > f.right - 4 || b.r.bottom < f.top + 2 || b.r.top > f.bottom - 2));
       b.s.element.classList.toggle('verdeckt', ueber);

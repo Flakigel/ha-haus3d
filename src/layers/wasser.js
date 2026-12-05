@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { WASSER, NETZ } from '../data/haus.js';
 import { aussenWand } from '../lib/wege.js';
+import { literProMinute } from '../lib/einheiten.js';
 import { Ebene, sauber } from './basis.js';
 import { Leitung } from '../scene/leitung.js';
 import { schild } from '../scene/haus.js';
@@ -64,10 +65,11 @@ export class WasserEbene extends Ebene {
     this.leitungen.push(l); this.gruppe.add(l.mesh); return l;
   }
 
-  /** Durchfluss (m³/h) → Fließtempo, Leck-Erkennung, Schild am Zähler. moisture = Räume mit nassem Wassermelder. */
+  /** Durchfluss (Einheit laut Sensor, z. B. L/h oder m³/h) → Fließtempo, Leck-Erkennung, Schild am Zähler. moisture = Räume mit nassem Wassermelder. */
   zustand(h, nasseRaeume = []) {
     const S = WASSER.sensoren, zahl = (id) => { const s = h.states[id]; const v = s ? parseFloat(s.state) : NaN; return isNaN(v) ? null : v; };
-    const rate = zahl(S.durchfluss) || 0, lmin = rate * 1000 / 60;
+    const sd = h.states[S.durchfluss];
+    const lmin = (sd && literProMinute(sd.state, sd.attributes && sd.attributes.unit_of_measurement)) || 0;
     const zapfen = !!h.states[S.zapfen] && h.states[S.zapfen].state === 'on';
     const zirk = !!h.states[S.zirkulation] && h.states[S.zirkulation].state === 'on';
     const flieszt = lmin > 0.05;
