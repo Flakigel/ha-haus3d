@@ -327,7 +327,7 @@ export class Haus {
     for (const e of this.els) e.g.visible = haus;
     for (const { g } of Object.values(this.dachGruppen)) {
       g.visible = haus && o.dach && !fokusR;
-      g.position.y = g.userData.ebene * H * o.spreiz;
+      g.position.y = g.userData.ebene * H * o.spreiz + 0.12; // knapp über den Kniestockwänden, sonst stechen deren Kanten durch
     }
     if (this.deko) this.deko.visible = o.draussen && haus && !fokusR;
     const ro = o.roentgen;
