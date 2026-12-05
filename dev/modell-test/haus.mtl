@@ -1,0 +1,12 @@
+newmtl parkett
+Kd 0.62 0.45 0.30
+d 1
+newmtl putz
+Kd 0.93 0.91 0.87
+d 1
+newmtl glas
+Kd 0.6 0.75 0.85
+d 0.35
+newmtl ziegel
+Kd 0.55 0.18 0.12
+d 1

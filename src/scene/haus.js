@@ -315,18 +315,24 @@ export class Haus {
         rg.visible = !(fokusEbene != null && lz > fokusEbene + 0.01);
       }
     }
+    // Echtes Modell geladen: es übernimmt Wände, Decken, Dächer und Fenster; die erzeugten Böden bleiben unsichtbar
+    // anklickbar (Raumauswahl) und tragen weiter Rahmen und Schilder.
+    const mod = this.modell && this.modell.geladen;
+    if (mod) this.modell.lagen(o, fokusEbene);
     for (const rd of Object.values(this.raum)) {
       if (rd.r.draussen) rd.gruppe.visible = rd.gruppe.visible && o.draussen;
-      const hoch = haus ? rd.f * H : Math.min(0.9, rd.f * H);
+      const hoch = mod ? 0.001 : haus ? rd.f * H : Math.min(0.9, rd.f * H);
       for (const wm of rd.waende) { wm.scale.y = Math.max(0.01, hoch); wm.position.y = hoch / 2; }
-      if (rd.decke) rd.decke.visible = haus && !fokusR;
+      if (rd.decke) rd.decke.visible = haus && !fokusR && !mod;
+      for (const wm of rd.waende) wm.visible = !mod;
+      if (!rd.r.draussen) rd.boden.material.colorWrite = !mod;
       if (rd.f === 0) rd.boden.visible = !(haus && o.dach && !o.roentgen); // Spitzboden würde sonst durch die Dachflächen stechen
       if (rd.melder) rd.melder.position.y = Math.max(0.3, hoch - 0.05);
       rd.schild.position.y = rd.r.draussen ? 0.3 : haus ? Math.min(2.2, Math.max(0.9, rd.f * H * 0.6)) : 0.6;
     }
-    for (const e of this.els) e.g.visible = haus;
+    for (const e of this.els) e.g.visible = haus && !mod;
     for (const { g } of Object.values(this.dachGruppen)) {
-      g.visible = haus && o.dach && !fokusR;
+      g.visible = haus && o.dach && !fokusR && !mod;
       g.position.y = g.userData.ebene * H * o.spreiz + 0.12; // knapp über den Kniestockwänden, sonst stechen deren Kanten durch
     }
     if (this.deko) this.deko.visible = o.draussen && haus && !fokusR;

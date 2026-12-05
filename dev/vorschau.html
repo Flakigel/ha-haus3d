@@ -48,7 +48,8 @@ st(WASSER.garten.leistung, '0');
 st('sensor.nas_download_durchsatz', '120'); st('sensor.nas_upload_durchsatz', '40');
 st('person.rene_ostmann', 'home'); st('sensor.rene_raum', 'kuche');
 const card = document.createElement('haus3d-gl-card');
-card.setConfig({ hoehe: '100vh', personen: [{ name: 'René', emoji: '🦁', person: 'person.rene_ostmann', sensor: 'sensor.rene_raum' }], roboter: null });
+card.setConfig({ hoehe: '100vh', personen: [{ name: 'René', emoji: '🦁', person: 'person.rene_ostmann', sensor: 'sensor.rene_raum' }], roboter: null, diagnose: q.has('diagnose'),
+  modell: q.has('modell') ? { pfad: '/dev/modell-test/', obj: 'haus.obj', ebenen: { keller: 0, eg: 2.6, og: 5.4 } } : undefined });
 document.body.appendChild(card);
 const karte = { status: 'ok', data: { value: {
   nodes: [{ ieeeAddr: 'k', friendlyName: 'Coordinator', type: 'Coordinator' }, { ieeeAddr: 'a', friendlyName: 'Router Küche', type: 'Router' }, { ieeeAddr: 'b', friendlyName: 'Fenster Sarah', type: 'EndDevice' }],

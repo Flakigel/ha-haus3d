@@ -96,3 +96,29 @@ python3 -m http.server   # dann http://localhost:8000/dev/vorschau.html öffnen
 
 Raum- und Leitungsdaten stehen in `src/data/haus.js`. Ein Raum ist `{ area, etage, x, y, w, h }` in Metern
 (Norden oben, Straße im Süden); `dz` verschiebt um Teile einer Etage, `f` ist die Wandhöhe in Etagen.
+
+## Echtes Hausmodell aus Sweet Home 3D
+
+Statt der aus Maßen erzeugten Wände kann die Karte ein in [Sweet Home 3D](https://www.sweethome3d.com) gezeichnetes
+Modell zeigen. Raumdaten, Personen, Netz, Wasser und Heizung liegen weiter darüber.
+
+1. Haus in Sweet Home 3D zeichnen, je Etage eine Ebene. Vorlage: Grundrissbilder mit 1-m-Raster
+   (Plan → Hintergrundbild importieren). Nullpunkt des Plans = Nordwestecke des Grundstücks, wie in `src/data/haus.js`.
+2. 3D-Ansicht → In OBJ-Format exportieren. OBJ, MTL und Texturen nach `/config/www/haus3d-modell/` kopieren.
+3. In der Karte:
+
+```yaml
+modell:
+  pfad: /local/haus3d-modell/
+  obj: haus.obj
+  ebenen:          # Fußbodenhöhe jeder Etage im Modell in Metern (Sweet Home 3D: Ebene → Höhe)
+    keller: 0
+    eg: 2.6
+    og: 5.4
+    dg: 8.2
+# versatz: [0, 0]  # falls der Modell-Nullpunkt nicht die Nordwestecke ist (m)
+# drehung: 0       # falls Norden im Modell nicht oben ist (Grad)
+```
+
+Teile mit gleichem Material und gleicher Etage werden beim Laden zusammengefasst, damit auch Handys flüssig bleiben.
+Testmodell für die Vorschau: `node dev/modell-test/erzeugen.mjs`, dann `dev/vorschau.html?modell`.

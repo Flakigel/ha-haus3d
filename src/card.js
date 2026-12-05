@@ -4,6 +4,7 @@ import { ETAGEN, RAEUME, ELEMENTE, DAECHER, NETZ, HEIZUNG, ROBO_RAUM } from './d
 import { bereichsIndex, raumDaten, elZustand, personenOrte, areaName, wert, istAn } from './ha/daten.js';
 import { netzKnoten, zigbeeKarteHolen, zigbeeAnwenden, guete, gueteText } from './ha/netz.js';
 import { Welt, H } from './scene/welt.js';
+import { Modell } from './scene/modell.js';
 import { Haus } from './scene/haus.js';
 import { NetzEbene, MODI } from './layers/netz.js';
 import { HeizungsEbene } from './layers/heizung.js';
@@ -13,7 +14,7 @@ import { UI_CSS } from './ui/stil-ui.js';
 import { KARTE_CSS } from './ui/stil-karte.js';
 import { ebene } from './lib/wege.js';
 
-const VERSION = '2.1.1';
+const VERSION = '2.2.0';
 const NETZ_TEXT = { aus: 'Netz', wlan: 'WLAN', zigbee: 'Zigbee', alle: 'Netz: alle' };
 const ZB_SPEICHER = 'haus3d_zigbee_karte';
 
@@ -107,6 +108,7 @@ export class Haus3dGlCard extends LcarsBasis {
     }
     w.hass = this._h;
     this._haus = new Haus(w, { raeume: this._raeume, elemente: this._elemente, daecher: this._daecher });
+    if (this._c.modell && this._c.modell.obj && !this._einzel) this._modellLaden(w);
     if (!this._einzel) {
       this._netz = new NetzEbene(w, this._haus);
       this._heizEb = new HeizungsEbene(w, this._haus);
@@ -127,6 +129,19 @@ export class Haus3dGlCard extends LcarsBasis {
     if (!this._einzel) this._inetTimer = setInterval(() => { if (this.isConnected && this._h && this._netz) this._netz.internet(wert(this._h, NETZ.runter), wert(this._h, NETZ.hoch)); }, 350);
     this._built = true;
     w.start();
+  }
+
+  /** Sweet-Home-3D-Modell im Hintergrund laden; bis dahin bleibt das erzeugte Haus sichtbar. */
+  async _modellLaden(w) {
+    const m = new Modell(w, this._c.modell);
+    try {
+      await m.laden();
+      if (this._welt !== w) { m.entsorgen(); return; }
+      this._haus.modell = m; this._haus.lagen(this._ansicht); w.schattenNeu(); w.wecken(500);
+    } catch (e) {
+      console.warn('haus3d-gl-card: Modell konnte nicht geladen werden', e);
+      this._modellFehler = String(e && e.message || e);
+    }
   }
 
   _kameraStart() {
@@ -463,6 +478,7 @@ export class Haus3dGlCard extends LcarsBasis {
       `${st.fps} Bilder/s · Auflösung ${w.pr.toFixed(2)}× (${cv.width}×${cv.height}) · Gerät ${window.devicePixelRatio}×`,
       `${st.calls} Zeichenaufrufe · ${st.dreiecke} Dreiecke`,
       `Zeichnen ${st.renderMs.toFixed(1)} ms · Schilder ${st.cssMs.toFixed(1)} ms · Daten ${(this._updMs || 0).toFixed(1)} ms`,
+      `Modell ${this._haus.modell ? `geladen (${this._haus.modell.zeichenaufrufe} Teile)` : this._modellFehler ? `Fehler: ${this._modellFehler}` : this._c.modell ? 'lädt …' : 'keins (erzeugtes Haus)'}`,
       `Schatten ${w.renderer.shadowMap.enabled ? 'an' : 'aus'} · Lampen ${w.lampen.length} · ${gpu}`,
     ].join('\n');
   }
