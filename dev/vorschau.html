@@ -1,0 +1,65 @@
+<!doctype html>
+<!-- Vorschau ohne Home Assistant: lädt die Karte mit erfundenen Zuständen. Erst `npm run build`, dann im Repo-Ordner
+     einen lokalen Webserver starten (z. B. `python3 -m http.server`) und /dev/vorschau.html öffnen. Nur zum Entwickeln.
+     Parameter: ?el=-5 (Nacht), ?az=120 (Sonnenrichtung), ?fluss=0 (kein Wasser), ?leck (Wassermelder nass) -->
+<html lang="de"><head><meta charset="utf-8"><title>Haus 3D – Vorschau</title>
+<style>body{margin:0;background:#111;font-family:sans-serif}</style></head>
+<body>
+<script type="module">
+import { RAEUME, ELEMENTE, HEIZUNG, WASSER } from '../src/data/haus.js';
+await import('../dist/haus3d-gl-card.js');
+const q = new URLSearchParams(location.search);
+const states = {}, entities = {}, devices = {}, areas = {};
+const st = (id, state, attributes = {}) => { states[id] = { entity_id: id, state: String(state), attributes, last_changed: new Date().toISOString() }; };
+const ent = (id, area, dev) => { entities[id] = { entity_id: id, area_id: dev ? null : area, device_id: dev || null }; };
+for (const r of RAEUME) {
+  areas[r.area] = { area_id: r.area, name: r.name || r.area.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) };
+  if (r.draussen) continue;
+  const n = Object.keys(areas).length;
+  st(`light.${r.area}`, n % 3 === 0 ? 'on' : 'off', { friendly_name: `${areas[r.area].name} Licht`, brightness: 180, supported_color_modes: ['brightness'] }); ent(`light.${r.area}`, r.area);
+  st(`binary_sensor.${r.area}_bewegung`, n % 5 === 0 ? 'on' : 'off', { device_class: 'motion' }); ent(`binary_sensor.${r.area}_bewegung`, r.area);
+  st(`sensor.${r.area}_temperatur`, (19 + (n % 5)).toFixed(1), { device_class: 'temperature' }); ent(`sensor.${r.area}_temperatur`, r.area);
+}
+for (const e of ELEMENTE) {
+  if (e.kontakt) { st(e.kontakt, e.name.includes('Küche') ? 'on' : 'off', { device_class: 'window', friendly_name: e.name }); ent(e.kontakt, e.raum); }
+  for (const c of [e.rollladen, e.cover]) if (c) { st(c, 'open', { current_position: e.name.includes('Sarah') ? 30 : 100, friendly_name: e.name }); ent(c, e.raum); }
+  if (e.klima) { st(e.klima, 'cool', { hvac_action: 'cooling', temperature: 22, hvac_modes: ['off', 'cool', 'heat'] }); ent(e.klima, e.raum); }
+}
+st('binary_sensor.wasser_waschkuche', q.has('leck') ? 'on' : 'off', { device_class: 'moisture' }); ent('binary_sensor.wasser_waschkuche', 'waschkuche');
+for (const a of ['zimmer_sarah', 'oma', 'kuche', 'zimmer_maya', 'badezimmer', 'wintergarten']) { st(`climate.heizkorper_${a}`, 'heat', { hvac_action: a.length % 2 ? 'heating' : 'idle', current_temperature: 20, temperature: 21 }); ent(`climate.heizkorper_${a}`, a); }
+let d = 0;
+const geraet = (area, manufacturer, model, name, extra = {}) => {
+  const id = `dev${d++}`; devices[id] = { id, area_id: area, manufacturer, model, name, ...extra };
+  const eid = `sensor.${id}_wert`; st(eid, Math.random().toFixed(2)); ent(eid, area, id);
+  if (extra.rssi != null) { st(`sensor.${id}_rssi`, extra.rssi); ent(`sensor.${id}_rssi`, area, id); }
+  return id;
+};
+geraet('server_rack', 'TP-Link', 'ER707-M2', 'Router');
+for (const a of ['wintergarten', 'flur_oben', 'anbau', 'keller', 'garten']) geraet(a, 'TP-Link', 'EAP650', `AP ${a}`);
+const z2m = geraet('server_rack', 'Zigbee2MQTT', 'Bridge', 'Zigbee2MQTT Bridge');
+for (const [a, i] of [['kuche', 1], ['oma', 2], ['zimmer_maya', 3], ['waschkuche', 4], ['garage', 5], ['zimmer_sarah', 6], ['badezimmer_anbau', 7]]) geraet(a, 'Shelly', 'Plus 1PM', `Shelly ${a}`, { rssi: -45 - i * 6 });
+for (const [a, n] of [['wintergarten', 'Steckdose Router WG'], ['kuche', 'Router Küche'], ['zimmer_sarah', 'Fenster Sarah'], ['oma', 'Bewegung Oma'], ['flur', 'Router Flur'], ['zimmer_maya', 'Temperatur Maya']]) geraet(a, 'Aqara', 'x', n, { via_device_id: z2m });
+geraet('werkstatt', 'Espressif', 'ESP32', 'Klima Werkstatt ESP', { rssi: -82 });
+geraet('zimmer_rene', 'AVM', 'FRITZ!DECT 302', 'Heizkörper Persica');
+st('sun.sun', 'above_horizon', { azimuth: Number(q.get('az') || 200), elevation: Number(q.get('el') || 25) });
+st(HEIZUNG.brenner, 'on'); st(HEIZUNG.pumpe, 'on'); st(HEIZUNG.speicher, '52');
+st(WASSER.sensoren.durchfluss, q.get('fluss') || '0.6'); st(WASSER.sensoren.heute, '1060 L · 2,12 €'); st(WASSER.sensoren.zirkulation, 'on'); st(WASSER.sensoren.zapfen, 'on');
+st(WASSER.garten.leistung, '0');
+st('sensor.nas_download_durchsatz', '120'); st('sensor.nas_upload_durchsatz', '40');
+st('person.rene_ostmann', 'home'); st('sensor.rene_raum', 'kuche');
+const card = document.createElement('haus3d-gl-card');
+card.setConfig({ hoehe: '100vh', personen: [{ name: 'René', emoji: '🦁', person: 'person.rene_ostmann', sensor: 'sensor.rene_raum' }], roboter: null });
+document.body.appendChild(card);
+const karte = { status: 'ok', data: { value: {
+  nodes: [{ ieeeAddr: 'k', friendlyName: 'Coordinator', type: 'Coordinator' }, { ieeeAddr: 'a', friendlyName: 'Router Küche', type: 'Router' }, { ieeeAddr: 'b', friendlyName: 'Fenster Sarah', type: 'EndDevice' }],
+  links: [{ source: { ieeeAddr: 'a' }, target: { ieeeAddr: 'k' }, lqi: 180, relationship: 2 }, { source: { ieeeAddr: 'b' }, target: { ieeeAddr: 'a' }, lqi: 60, relationship: 1 }] } } };
+const hass = () => ({ states: { ...states }, entities, devices, areas,
+  callService: async (dom, svc, data) => console.log('callService', dom, svc, JSON.stringify(data)),
+  connection: { subscribeMessage: async (cb) => { setTimeout(() => cb({ payload: JSON.stringify(karte) }), 500); return () => {}; } } });
+card.hass = hass();
+window.__karte = card;
+setInterval(() => {
+  const k = Object.keys(states).filter((x) => x.startsWith('sensor.dev'));
+  st(k[Math.floor(Math.random() * k.length)], Math.random().toFixed(2)); card.hass = hass();
+}, 700);
+</script></body></html>
