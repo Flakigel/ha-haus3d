@@ -122,3 +122,6 @@ modell:
 
 Teile mit gleichem Material und gleicher Etage werden beim Laden zusammengefasst, damit auch Handys flüssig bleiben.
 Testmodell für die Vorschau: `node dev/modell-test/erzeugen.mjs`, dann `dev/vorschau.html?modell`.
+
+Vorlage zum Weiterzeichnen: `node dev/sh3d/vorlage.mjs Home.xml && zip haus3d-vorlage.sh3d Home.xml` erzeugt eine
+Sweet-Home-3D-Datei mit Ebenen, Wänden und benannten Räumen aus `src/data/haus.js` (Etagenabstand 3,5 m wie in der Karte).
