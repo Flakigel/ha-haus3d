@@ -5,6 +5,7 @@ ha-card { display: block; padding: 0; overflow: hidden; position: relative; user
 .buehne { position: absolute; inset: 0; z-index: 0; }
 .buehne canvas.gl { position: absolute; inset: 0; display: block; }
 .buehne .schilder { position: absolute; inset: 0; touch-action: none; }
+.buehne .keingl { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; color: #cfe3ff; font-size: 15px; line-height: 1.5; }
 .schild { pointer-events: none; font-family: var(--ha-font-family-body, sans-serif); text-align: center; white-space: nowrap; }
 .schild.raum > .inhalt { background: rgba(10,13,20,.62); border: 1px solid rgba(255,255,255,.1); border-radius: 9px; padding: 1px 7px 2px; line-height: 1.25; transition: opacity .2s; }
 .schild.raum > .inhalt:empty { display: none; }

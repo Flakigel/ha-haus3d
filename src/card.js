@@ -13,7 +13,7 @@ import { UI_CSS } from './ui/stil-ui.js';
 import { KARTE_CSS } from './ui/stil-karte.js';
 import { ebene } from './lib/wege.js';
 
-const VERSION = '2.0.0';
+const VERSION = '2.0.1';
 const NETZ_TEXT = { aus: 'Netz', wlan: 'WLAN', zigbee: 'Zigbee', alle: 'Netz: alle' };
 const ZB_SPEICHER = 'haus3d_zigbee_karte';
 
@@ -33,7 +33,7 @@ export class Haus3dGlCard extends LcarsBasis {
     this._auswahl = null; this._apWahl = null; this._fokus = null;
     if (!this.shadowRoot) this.attachShadow({ mode: 'open' });
     if (this._welt) { this._welt.entsorgen(); this._welt = null; }
-    this._built = false;
+    this._built = false; this._keinGL = false;
   }
   getCardSize() { return 12; }
   getGridOptions() { return { columns: 'full', rows: 'auto' }; }
@@ -41,7 +41,9 @@ export class Haus3dGlCard extends LcarsBasis {
 
   set hass(h) {
     this._h = h;
+    if (this._keinGL) return;
     if (!this._built) this._build();
+    if (this._keinGL) return;
     if (this._welt) this._welt.hass = h;
     const jetzt = Date.now();
     if (!this._ix || jetzt - (this._ixZeit || 0) > 60000) this._index();
@@ -91,7 +93,15 @@ export class Haus3dGlCard extends LcarsBasis {
       </ha-card>`;
     const B = R.getElementById('buehne');
     const niedrig = this._c.qualitaet === 'niedrig' || (this._c.qualitaet !== 'hoch' && (navigator.hardwareConcurrency || 8) <= 4);
-    const w = this._welt = new Welt(B, { niedrig });
+    let w;
+    try { w = this._welt = new Welt(B, { niedrig }); } catch (e) {
+      // Ohne WebGL (z. B. Browser ohne Grafikbeschleunigung) kein 3D: Hinweis statt Fehlerkarte
+      this._keinGL = true; this._built = true;
+      B.innerHTML = '<div class="keingl"><b>3D-Ansicht nicht möglich</b><br>Dieser Browser stellt kein WebGL bereit. '
+        + 'Bitte Hardwarebeschleunigung einschalten oder ein anderes Gerät nutzen.</div>';
+      console.warn('haus3d-gl-card: kein WebGL', e);
+      return;
+    }
     w.hass = this._h;
     this._haus = new Haus(w, { raeume: this._raeume, elemente: this._elemente, daecher: this._daecher });
     if (!this._einzel) {
