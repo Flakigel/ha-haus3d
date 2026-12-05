@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 export const H = 3.5; // Etagenhöhe in Metern
 
@@ -22,6 +23,7 @@ export class Welt {
     this.prMax = Math.min(dpr, niedrig ? 1.25 : 2);
     this.pr = Math.min(this.prMax, mittel ? 1.75 : this.prMax);
     this._ema = 16; this._prT = 0;
+    this.stat = { fps: 0, bilder: 0, t0: performance.now(), calls: 0, dreiecke: 0, renderMs: 0, cssMs: 0 };
     this.mitte = [0, 0];
     this.spreiz = 1;
     this.tick = new Set();      // Funktionen (dt, jetzt) → true, solange sie weiter animieren wollen
@@ -60,6 +62,11 @@ export class Welt {
     // Licht: Himmel/Boden, Sonne mit Schatten, ein Pool fester Punktlichter für Räume mit Licht an
     this.himmel = new THREE.HemisphereLight(0xcfe3ff, 0x4a4236, 1.1);
     s.add(this.himmel);
+    // Umgebungslicht aus einer weichen Studio-Umgebung: gibt Flächen Tiefe statt flacher Farbe (einmal berechnet)
+    const pm = new THREE.PMREMGenerator(r);
+    s.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    s.environmentIntensity = 0.35;
+    pm.dispose();
     const sonne = this.sonne = new THREE.DirectionalLight(0xfff1dc, 2.2);
     sonne.castShadow = !niedrig;
     sonne.shadow.mapSize.set(mittel ? 1024 : 2048, mittel ? 1024 : 2048);
@@ -120,7 +127,8 @@ export class Welt {
       this.sonne.intensity = 0.9 * (1 - 0.4 * wolkig);
       this.sonne.color.setHSL(0.6, 0.35, 0.82);
     }
-    this.himmel.intensity = 1.0 + 0.4 * tag;                           // nachts kräftiges Himmelslicht: Haus bleibt gut lesbar
+    this.himmel.intensity = 0.75 + 0.1 * tag;                            // nachts kräftiges Himmelslicht: Haus bleibt gut lesbar
+    this.szene.environmentIntensity = 0.3;
     this.himmel.color.setHSL(0.61, 0.4 - 0.1 * tag, 0.55 + 0.25 * tag);
     this.himmel.groundColor.setHSL(0.08, 0.15, 0.22 + 0.08 * tag);
     this.renderer.toneMappingExposure = 1.05 + 0.25 * nachtAnteil;      // dynamisch: nachts heller belichten
@@ -207,10 +215,14 @@ export class Welt {
     if (this.renderer.shadowMap.enabled && this._schattenJetzt && (this.stufe === 'hoch' || jetzt - this._schattenT > 500)) {
       this.renderer.shadowMap.needsUpdate = true; this._schattenJetzt = false; this._schattenT = jetzt;
     }
+    const t0 = performance.now();
     this.renderer.render(this.szene, this.kamera);
+    const st = this.stat, t1 = performance.now();
+    st.renderMs = st.renderMs * 0.9 + (t1 - t0) * 0.1; st.calls = this.renderer.info.render.calls; st.dreiecke = this.renderer.info.render.triangles;
+    st.bilder++; if (t1 - st.t0 > 1000) { st.fps = Math.round(st.bilder * 1000 / (t1 - st.t0)); st.bilder = 0; st.t0 = t1; }
     // Beschriftungen (HTML) sind teuer: nur bei Bewegung jedes Bild, sonst ein paarmal pro Sekunde
     const cssJetzt = interaktiv || jetzt < (this._cssBis || 0) || jetzt - this._cssT > 250;
-    if (cssJetzt) { this.css.render(this.szene, this.kamera); this._cssT = jetzt; }
+    if (cssJetzt) { const c0 = performance.now(); this.css.render(this.szene, this.kamera); this._cssT = jetzt; st.cssMs = st.cssMs * 0.9 + (performance.now() - c0) * 0.1; }
     if (this.nachZeichnen) this.nachZeichnen(jetzt, interaktiv);
     if (weiter || document.hidden === false && jetzt < this.waches) this._raf = requestAnimationFrame(this._loop);
   }

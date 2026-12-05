@@ -58,6 +58,7 @@ schalter:
   - { entity: input_boolean.jarvis_beobachter, name: 👁 JARVIS Beobachter }
 # optional:
 # qualitaet: mittel       # niedrig | mittel | hoch – ohne Angabe: Handy/Tablet = mittel, PC = hoch
+# diagnose: true          # blendet Version, Gerätestufe, Bilder/s und Zeichenaufrufe ein
 # zigbee_basis: zigbee2mqtt
 # raum: kuche             # nur ein Raum, dreht sich langsam (für Raum-Dashboards)
 ```

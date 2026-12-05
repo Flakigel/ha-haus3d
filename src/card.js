@@ -13,7 +13,7 @@ import { UI_CSS } from './ui/stil-ui.js';
 import { KARTE_CSS } from './ui/stil-karte.js';
 import { ebene } from './lib/wege.js';
 
-const VERSION = '2.1.0';
+const VERSION = '2.1.1';
 const NETZ_TEXT = { aus: 'Netz', wlan: 'WLAN', zigbee: 'Zigbee', alle: 'Netz: alle' };
 const ZB_SPEICHER = 'haus3d_zigbee_karte';
 
@@ -90,6 +90,7 @@ export class Haus3dGlCard extends LcarsBasis {
         <div class="hinweis"><span class="lang">Ziehen = drehen · rechte Maustaste = schieben · Mausrad = zoomen · Raum, Fenster oder Gerät anklicken</span><span class="kurz">1 Finger drehen · 2 Finger zoomen/schieben · antippen = Details</span></div>
         <div class="info" id="info"></div>
         <div class="lcars" id="lcars"></div>
+        <div class="diagnose" id="diagnose"></div>
       </ha-card>`;
     const B = R.getElementById('buehne');
     // Qualität: per Konfiguration oder automatisch (Touch-Gerät = mittel, sonst hoch)
@@ -339,6 +340,11 @@ export class Haus3dGlCard extends LcarsBasis {
 
   _update() {
     if (!this._built || !this._h || !this._ix) return;
+    const u0 = performance.now();
+    try { this._updateInnen(); } finally { this._updMs = (this._updMs || 0) * 0.7 + (performance.now() - u0) * 0.3; }
+  }
+
+  _updateInnen() {
     const h = this._h, R = this.shadowRoot, w = this._welt, haus = this._haus;
     const sonne = h.states['sun.sun'];
     if (sonne) {
@@ -446,12 +452,28 @@ export class Haus3dGlCard extends LcarsBasis {
     return w;
   }
 
+  /** Diagnose-Einblendung (Konfiguration diagnose: true): zeigt, was das Gerät wirklich macht. */
+  _diagnose() {
+    const el = this.shadowRoot.getElementById('diagnose'); if (!el) return;
+    const w = this._welt, st = w.stat, cv = w.renderer.domElement, gl = w.renderer.getContext();
+    let gpu = '';
+    try { const ext = gl.getExtension('WEBGL_debug_renderer_info'); gpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); } catch (e) { /* egal */ }
+    el.textContent = [
+      `Haus 3D v${VERSION} · Stufe ${w.stufe}`,
+      `${st.fps} Bilder/s · Auflösung ${w.pr.toFixed(2)}× (${cv.width}×${cv.height}) · Gerät ${window.devicePixelRatio}×`,
+      `${st.calls} Zeichenaufrufe · ${st.dreiecke} Dreiecke`,
+      `Zeichnen ${st.renderMs.toFixed(1)} ms · Schilder ${st.cssMs.toFixed(1)} ms · Daten ${(this._updMs || 0).toFixed(1)} ms`,
+      `Schatten ${w.renderer.shadowMap.enabled ? 'an' : 'aus'} · Lampen ${w.lampen.length} · ${gpu}`,
+    ].join('\n');
+  }
+
   /** Nach jedem Bild: Kompass drehen, überlappende Schilder ausblenden (das wichtigere bleibt). */
   _nachZeichnen(jetzt, interaktiv) {
     const nadel = this.shadowRoot.getElementById('nadel');
     const richtung = Math.round(-this._welt.blickrichtung());
     if (nadel && richtung !== this._richtung) { this._richtung = richtung; nadel.style.transform = `rotate(${richtung}deg)`; }
     // Entzerren misst die Schilder (teuer): bei Bewegung alle 160 ms, im Stand nur alle 1,5 s
+    if (this._c.diagnose && jetzt - (this._diagT || 0) > 500) { this._diagT = jetzt; this._diagnose(); }
     if (jetzt - (this._entzT || 0) < (interaktiv ? 160 : 1500)) return;
     this._entzT = jetzt;
     const schilder = Object.values(this._haus.raum).map((rd) => rd.schild).filter((s) => !s.element.classList.contains('stumm') && s.element.style.display !== 'none');

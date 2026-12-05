@@ -9,6 +9,8 @@ ha-card { display: block; padding: 0; overflow: hidden; position: relative; user
 .schild { pointer-events: none; font-family: var(--ha-font-family-body, sans-serif); text-align: center; white-space: nowrap; }
 .schild.raum > .inhalt { background: rgba(10,13,20,.62); border: 1px solid rgba(255,255,255,.1); border-radius: 9px; padding: 1px 7px 2px; line-height: 1.25; transition: opacity .2s; }
 .schild.raum > .inhalt:empty { display: none; }
+.diagnose { position: absolute; left: 8px; bottom: 30px; z-index: 6; white-space: pre; pointer-events: none; font: 11px/1.35 ui-monospace, Menlo, monospace; color: #b9ffcf; background: rgba(0,0,0,.72); border-radius: 6px; padding: 5px 7px; }
+.diagnose:empty { display: none; }
 .schild.raum.verdeckt > .inhalt { opacity: 0 !important; }
 .schild.stumm { visibility: hidden; }
 .schild.ort { font: 700 11px var(--ha-font-family-body, sans-serif); letter-spacing: .18em; color: rgba(235,240,250,.75); text-shadow: 0 1px 4px #000; }

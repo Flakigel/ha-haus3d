@@ -1,6 +1,6 @@
 {
   "name": "ha-haus3d",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "Haus 3D: 3D-Ansicht des Hauses für Home Assistant (three.js)",
   "scripts": {
     "build": "esbuild src/index.js --bundle --minify --format=esm --target=es2020 --outfile=dist/haus3d-gl-card.js --legal-comments=none",
